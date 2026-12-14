@@ -19,20 +19,24 @@ CATEGORIES = [
 ]
 
 
+# 1. Clean ticket text
 def clean_text(text):
     text = str(text).lower()
 
     cleaned = ""
+
     for char in text:
-        if char.isalnum() and char.isascii() or char.isdigit() or char == " ":
+        if ("a" <= char <= "z") or ("0" <= char <= "9") or char == " ":
             cleaned += char
         else:
             cleaned += " "
 
     cleaned = " ".join(cleaned.split())
+
     return cleaned
 
 
+# 2. Build the text classification model
 def build_text_model():
     return Pipeline([
         ("tfidf", TfidfVectorizer(
@@ -43,6 +47,7 @@ def build_text_model():
     ])
 
 
+# 3. Train and evaluate the model
 def train_and_evaluate(df):
     X_train, X_test, y_train, y_test = train_test_split(
         df["text"],
@@ -53,25 +58,34 @@ def train_and_evaluate(df):
     )
 
     model = build_text_model()
+
     model.fit(X_train, y_train)
 
     predictions = model.predict(X_test)
 
     metrics = {
-        "accuracy": round(accuracy_score(y_test, predictions), 3),
+        "accuracy": round(
+            accuracy_score(y_test, predictions), 3
+        ),
         "macro_f1": round(
-            f1_score(y_test, predictions, average="macro"), 3
+            f1_score(
+                y_test,
+                predictions,
+                average="macro"
+            ), 3
         )
     }
 
     return model, metrics, X_test, y_test
 
 
+# 4. Find the top words for each category
 def top_words(model, category, n=5):
     tfidf = model.named_steps["tfidf"]
     nb = model.named_steps["nb"]
 
     words = tfidf.get_feature_names_out()
+
     category_index = list(nb.classes_).index(category)
 
     scores = nb.feature_log_prob_[category_index]
@@ -81,14 +95,20 @@ def top_words(model, category, n=5):
         key=lambda item: (-item[1], item[0])
     )
 
-    return [word for word, score in ranked[:n]]
+    return [
+        word for word, score in ranked[:n]
+    ]
 
 
+# 5. Predict a new ticket
 def predict_ticket(model, text, min_confidence=0.5):
     probabilities = model.predict_proba([text])[0]
 
     best_index = probabilities.argmax()
-    probability = round(float(probabilities[best_index]), 2)
+
+    probability = round(
+        float(probabilities[best_index]), 2
+    )
 
     category = model.classes_[best_index]
 
@@ -98,7 +118,9 @@ def predict_ticket(model, text, min_confidence=0.5):
     return category, probability
 
 
+# 6. Main program
 def main(argv=None):
+
     if argv is None:
         argv = sys.argv[1:]
 
@@ -109,15 +131,30 @@ def main(argv=None):
         )
         return 1
 
+    # Read ticket dataset
     df = pd.read_csv("data/tickets.csv")
 
-    model, metrics, X_test, y_test = train_and_evaluate(df)
-    print("Accuracy:", metrics["accuracy"])
-    print("Macro F1:", metrics["macro_f1"])
+    # Evaluate using training and testing split
+    evaluated_model, metrics, X_test, y_test = train_and_evaluate(df)
 
+    # Train final model using all available ticket records
+    final_model = build_text_model()
+
+    final_model.fit(
+        df["text"],
+        df["category"]
+    )
+
+    # Get the input ticket
     text = " ".join(argv)
-    category, probability = predict_ticket(model, text)
 
+    # Predict category
+    category, probability = predict_ticket(
+        final_model,
+        text
+    )
+
+    # Display prediction
     if category == "needs_human":
         print(
             f"{category} ({probability:.2f}) - "
