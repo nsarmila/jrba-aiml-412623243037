@@ -33,7 +33,7 @@ Created a GitHub Actions workflow to run pytest
 automatically whenever code is pushed to main.
 
 Screenshot of successful GitHub Actions run:
-[Insert screenshot here]
+![alt text](<Screenshot (121).png>)
 
 ## 5. Conclusion
 All 15 local tests passed successfully.
